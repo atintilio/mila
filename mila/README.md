@@ -56,7 +56,7 @@ Dois pipelines independentes (`Sellbird` e `WA-AKG`), cada um com:
 1. **Webhook** em `/webhook/sellbird` ou `/webhook/wa-akg`, modo `lastLorene`. Assim, se algo falhar, o emissor recebe erro e pode reenviar.
 2. **Normalizar**: valida o segredo, garante `event_id` (UUID) e extrai `channel`, `content`, `company_domain`, contato e `account_key`.
 3. **CRM interação**: uma única query que resolve empresa e pessoa, grava em `interactions` com `ON CONFLICT (event_id) DO NOTHING`.
-4. **Loren memória**: `POST {LOREN_API_URL}/api/memory/{account_key}/notes`, com retry (3 tentativas).
+4. **Loren memória**: `POST {LOREN_API_URL}/api/memory/{account_key}/notes`, com retry (3 tentativas). A nota usa `source_event_id` para deduplicação.
 
 Importe o JSON como workflow **inativo** e configure a credencial Postgres chamada `CRM Postgres`.
 
@@ -65,7 +65,8 @@ Importe o JSON como workflow **inativo** e configure a credencial Postgres chama
 Estes itens foram assumidos ao montar a stack e **não foram verificados nos repositórios upstream**:
 
 - [x] **WA-AKG**: variáveis conferidas no `.env.example` do upstream (`AUTH_SECRET`, `DATABASE_URL` MySQL, `PORT=3000`, `BASE_URL`, `ADMIN_EMAIL`/`ADMIN_PASSWORD`). Ele usa **MySQL**, por isso o compose tem um serviço `mysql`.
-- [ ] **Sellbird e Loren**: conferir os nomes de variáveis (`PORT`, `DATABASE_URL`, `API_KEY`, `ADMIN_PASSWORD`, `EVENTS_WEBHOOK_URL`, `WEBHOOK_SECRET`) com o README de cada projeto.
+- [ ] **Sellbird**: conferir os nomes de variáveis (`PORT`, `DATABASE_PATH`, `ADMIN_PASSWORD`, `EVENTS_WEBHOOK_URL`, `WEBHOOK_SECRET`) com o README do projeto upstream.
+- [x] **Loren**: rota, autenticação Bearer e deduplicação por `source_event_id` estão implementadas em `loren/src/server.js` e cobertas pelos testes de integração.
 - [ ] **Sellbird**: formato real do `reply.received` e header `x-webhook-secret` ainda não conferidos no upstream.
 - [x] **WA-AKG (webhook)**: o upstream envia envelope `{event, sessionId, timestamp, data}` assinado com HMAC-SHA256 no header `X-Webhook-Signature`. Testado: assinatura válida grava, assinatura inválida ou ausente é rejeitada, grupos são ignorados.
   - Configuração no painel do WA-AKG, em cada sessão: criar um webhook com URL `https://<N8N_DOMAIN>/webhook/wa-akg` e o mesmo valor de `WA_AKG_WEBHOOK_SECRET` no campo *secret*.
@@ -75,8 +76,8 @@ Estes itens foram assumidos ao montar a stack e **não foram verificados nos rep
   - As opções de anti-spam do painel do WA-AKG deixam de ter efeito para esses limites.
   - Testado contra MySQL: teto recusa o 51º envio, pausa de 25,6 s entre dois envios concorrentes, contador correto.
   - Limitação: a reserva conta a tentativa de envio, mesmo que o WhatsApp recuse depois.
-- [ ] **Contrato da API do Loren**: o workflow usa `POST /api/memory/{account_key}` com `Authorization: Bearer`. O Loren deve **deduplicar por `event_id`**, porque o retry pode reenviar a mesma chamada.
-- [ ] **Versão do n8n**: fixar em `N8N_IMAGE` (o padrão é `latest`).
+- [x] **Contrato da API do Loren**: o workflow usa `POST /api/memory/{account_key}/notes` com `Authorization: Bearer` e `source_event_id`; a Loren deduplica esse campo no banco.
+- [x] **Versão do n8n**: fixada em `n8nio/n8n:1.121.0` por padrão; pode ser alterada conscientemente em `N8N_IMAGE`.
 - [ ] **Trade-off**: `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` permite que os Code nodes leiam os segredos via `$env`. Quem tiver acesso de edição no n8n consegue ver esses valores. Restrinja o acesso ao painel.
 - [ ] **Sellbird** é AGPL-3.0: rodar sem modificações. Se modificar, as obrigações de publicação de código passam a valer.
 

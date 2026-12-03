@@ -24,7 +24,7 @@ services:
       # Executados só no primeiro start (volume vazio), em ordem alfabética:
       - ./crm-infra/initdb/00-create-databases.sh:/docker-entrypoint-initdb.d/00-create-databases.sh:ro
       - ./crm-infra/migrations/001_crm_schema.sql:/docker-entrypoint-initdb.d/002_crm_schema.sql:ro
-      - ./crm-infra/migrations/002_loren_memory.sql:/docker-entrypoint-initdb.d/003_loren_memory.sql:ro
+      - ./crm-infra/migrations/002_lorem_memory.sql:/docker-entrypoint-initdb.d/003_loren_memory.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
@@ -50,7 +50,7 @@ services:
     logging: *default-logging
 
   n8n:
-    image: ${N8N_IMAGE:-n8nio/n8n:latest}
+    image: ${N8N_IMAGE:-n8nio/n8n:1.121.0}
     restart: unless-stopped
     depends_on:
       postgres:
