@@ -1,5 +1,18 @@
 # Mila — Motor Inteligente de Leads
 
+## Stack VPS e landing page
+
+A pasta [`mila/`](mila/README.md) contém o projeto importado de
+`atintilio/2sell`, commit `15fd1dc`: stack Docker (n8n, PostgreSQL, MySQL,
+Loren, Sellbird e WA-AKG), workflow de ingestão, testes da Loren e landing
+page em [`mila/web/`](mila/web/index.html).
+
+Essa stack é uma implementação separada da aplicação Python/SQLite na raiz,
+preservada abaixo. A importação não executa deploy nem migra dados entre as
+versões. A integração do Sellbird e a configuração de produção ainda precisam
+ser verificadas antes do deploy. Código upstream e credenciais não fazem
+parte desta importação; consulte o runbook da stack.
+
 Camada de relacionamento e CRM para prospecção: recebe respostas do **Sellbird**
 (e-mail) e do **WA-AKG** (WhatsApp), unifica a pessoa, guarda o histórico e coloca
 um rascunho na fila para **aprovação humana** antes de qualquer envio.

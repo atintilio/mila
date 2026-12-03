@@ -1,0 +1,276 @@
+{
+  "name": "Mila - ingestão de respostas",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Mila - ingestão de respostas\nDois pipelines independentes (Sellbird e WA-AKG).\n1. Webhook valida o header x-webhook-secret.\n2. Normaliza e garante event_id (UUID).\n3. Grava em interactions com ON CONFLICT DO NOTHING.\n4. Envia ao Loren em /api/memory/{account_key}.\n\nNENHUM envio de campanha passa por este workflow. Disparos ficam no Outbox do Sellbird/WA-AKG, com aprovação humana.",
+        "height": 260,
+        "width": 620,
+        "color": 5
+      },
+      "id": "76da573f-cb75-5c5d-a3a0-c4d5e46b6cce",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sellbird",
+        "responseMode": "lastLorene",
+        "options": {}
+      },
+      "id": "2bc9eff2-2d4e-5b15-ac9d-4d8a2441ce57",
+      "name": "Webhook Sellbird",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalização de evento do AI Campaign OS.\n// Constantes do canal (definidas pelo gerador deste workflow):\nconst SOURCE = 'sellbird';\nconst CHANNEL = 'email';\n\nconst crypto = require('crypto');\nconst req = $input.first().json;\nconst headers = req.headers || {};\nconst body = req.body || {};\n\n// 1) Autenticação: segredo compartilhado enviado pelo emissor no header x-webhook-secret.\nconst secret = $env.WEBHOOK_SHARED_SECRET;\nif (!secret || headers['x-webhook-secret'] !== secret) {\n  throw new Error(`[${SOURCE}] webhook rejeitado: x-webhook-secret inválido`);\n}\n\nconst pick = (...vals) => vals.find((v) => v !== undefined && v !== null && String(v).trim() !== '');\nconst nn = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : v);\n\n// 2) event_id: usa o UUID do emissor; se não for UUID, deriva um UUID estável a partir dele.\n// Sem id de origem a idempotência não é garantida, então o evento é rejeitado.\nconst UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nfunction stableUuid(input) {\n  const h = crypto.createHash('sha256').update(input).digest('hex');\n  return [\n    h.slice(0, 8),\n    h.slice(8, 12),\n    '5' + h.slice(13, 16),\n    ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16) + h.slice(17, 20),\n    h.slice(20, 32),\n  ].join('-');\n}\nconst rawId = pick(body.event_id, body.id, body.message_id, body.data && body.data.id);\nif (!rawId) {\n  throw new Error(`[${SOURCE}] event_id ausente: evento rejeitado para garantir idempotência`);\n}\nconst event_id = UUID_RE.test(String(rawId)) ? String(rawId).toLowerCase() : stableUuid(`${SOURCE}:${rawId}`);\n\n// 3) Identidade do contato.\nconst emailRaw = pick(\n  body.lead && body.lead.email,\n  body.contact && body.contact.email,\n  body.sender && body.sender.email,\n  body.from_email,\n  CHANNEL === 'email' ? body.from : undefined\n);\nconst phoneRaw = pick(\n  body.lead && body.lead.phone,\n  body.contact && body.contact.phone,\n  body.sender && body.sender.phone,\n  body.from_phone,\n  CHANNEL === 'whatsapp' ? body.from : undefined\n);\nconst email = emailRaw && String(emailRaw).includes('@') ? String(emailRaw).trim().toLowerCase() : null;\nconst digits = phoneRaw ? String(phoneRaw).replace(/@.*$/, '').replace(/\\D/g, '') : '';\nconst phone = digits.length >= 8 ? `+${digits}` : null;\nif (!email && !phone) {\n  throw new Error(`[${SOURCE}] evento ${event_id} sem identificação de contato (e-mail ou telefone)`);\n}\n\n// 4) Empresa (domínio normalizado).\nconst domainRaw = pick(body.company_domain, body.lead && body.lead.company_domain, body.company && body.company.domain);\nconst company_domain = domainRaw\n  ? String(domainRaw).trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/\\/.*$/, '')\n  : null;\nconst company_name = company_domain;\n\nconst person_name = nn(pick(body.lead && body.lead.name, body.contact && body.contact.name, body.sender && body.sender.name));\n\n// 5) Conteúdo e data do evento.\nconst contentRaw = pick(body.text, body.message && body.message.text, body.message, body.body, body.content);\nconst content = contentRaw === undefined ? null : (typeof contentRaw === 'string' ? contentRaw : JSON.stringify(contentRaw));\n\nconst tsRaw = pick(body.occurred_at, body.received_at, body.timestamp);\nconst parsed = tsRaw ? new Date(tsRaw) : null;\nconst occurred_at = parsed && !isNaN(parsed) ? parsed.toISOString() : new Date().toISOString();\n\n// Chave da memória no Loren: empresa, depois e-mail, depois telefone.\nconst account_key = company_domain || email || phone;\n\nreturn [{\n  json: {\n    event_id,\n    source: SOURCE,\n    channel: CHANNEL,\n    event_type: nn(pick(body.event, body.type)),\n    company_domain,\n    company_name,\n    person_email: email,\n    person_phone: phone,\n    person_name,\n    content,\n    occurred_at,\n    account_key,\n    raw_payload: JSON.stringify(body),\n  },\n}];"
+      },
+      "id": "587cab65-a538-5f86-a25d-1ca8cb559c55",
+      "name": "Normalizar Sellbird",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH c AS (\n  INSERT INTO companies (name, domain)\n  SELECT $3::text, $2::text\n  WHERE $2::text IS NOT NULL\n  ON CONFLICT (domain) DO NOTHING\n  RETURNING id\n),\ncompany AS (\n  SELECT id FROM c\n  UNION ALL\n  SELECT id FROM companies WHERE domain = $2::text\n  LIMIT 1\n),\np AS (\n  INSERT INTO people (company_id, email, phone, name)\n  VALUES ((SELECT id FROM company LIMIT 1), $4::text, $5::text, $6::text)\n  ON CONFLICT DO NOTHING\n  RETURNING id\n),\nperson AS (\n  SELECT id FROM p\n  UNION ALL\n  SELECT id FROM people\n  WHERE ($4::text IS NOT NULL AND email = $4::text)\n     OR ($5::text IS NOT NULL AND phone = $5::text)\n  LIMIT 1\n),\ni AS (\n  INSERT INTO interactions (event_id, company_id, person_id, channel, content, occurred_at, raw_payload)\n  VALUES (\n    $1::uuid,\n    (SELECT id FROM company LIMIT 1),\n    (SELECT id FROM person LIMIT 1),\n    $7::text,\n    $8::text,\n    $9::timestamptz,\n    $10::jsonb\n  )\n  ON CONFLICT (event_id) DO NOTHING\n  RETURNING id\n)\nSELECT id FROM i;",
+        "options": {
+          "queryReplacement": "={{ [ $json.event_id, $json.company_domain, $json.company_name, $json.person_email, $json.person_phone, $json.person_name, $json.channel, $json.content, $json.occurred_at, $json.raw_payload ] }}"
+        }
+      },
+      "id": "b24e6333-71a3-5f8e-aa39-e1ad3402b624",
+      "name": "CRM interação Sellbird",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        200
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "CONFIGURE_ME",
+          "name": "CRM Postgres"
+        }
+      },
+      "notes": "Idempotente por event_id: ON CONFLICT DO NOTHING. Sempre emite um item para o Loren."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LOREN_API_URL }}/api/memory/{{ encodeURIComponent($('Normalizar Sellbird').first().json.account_key) }}/notes",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.LOREN_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ kind: 'interaction', source_event_id: $('Normalizar Sellbird').first().json.event_id, text: $('Normalizar Sellbird').first().json.content || '(sem texto)', person_key: $('Normalizar Sellbird').first().json.account_key }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "37fbe30a-8cbe-55e4-912b-0cceb42d770f",
+      "name": "Loren memória Sellbird",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "A Loren deduplica por source_event_id, então o retry não duplica a nota."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wa-akg",
+        "responseMode": "lastLorene",
+        "options": {}
+      },
+      "id": "04419824-6d36-5f7a-a943-0f1f0111dd09",
+      "name": "Webhook WA-AKG",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalização do evento message.received do WA-AKG (envelope: {event, sessionId, timestamp, data}).\nconst SOURCE = 'wa-akg';\nconst CHANNEL = 'whatsapp';\n\nconst crypto = require('crypto');\nconst req = $input.first().json;\nconst headers = req.headers || {};\nconst envelope = req.body || {};\nconst data = envelope.data || {};\n\n// 1) Autenticação: HMAC-SHA256 do envelope (header X-Webhook-Signature: sha256=<hex>).\nconst secret = $env.WA_AKG_WEBHOOK_SECRET;\nconst sig = String(headers['x-webhook-signature'] || '');\nconst expected = 'sha256=' + crypto.createHmac('sha256', String(secret || '')).update(JSON.stringify(envelope)).digest('hex');\nif (!secret || sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {\n  throw new Error(`[${SOURCE}] webhook rejeitado: assinatura HMAC inválida`);\n}\n\n// 2) Só mensagens individuais recebidas (grupos ficam fora do escopo de campanha).\nif (envelope.event !== 'message.received') return [];\nif (data.isGroup) return [];\n\n// 3) event_id estável: sessão + id da mensagem no WhatsApp (único por sessão).\nconst msgId = data.key && data.key.id;\nif (!msgId) throw new Error(`[${SOURCE}] key.id ausente: evento rejeitado para garantir idempotência`);\nfunction stableUuid(input) {\n  const h = crypto.createHash('sha256').update(input).digest('hex');\n  return [\n    h.slice(0, 8),\n    h.slice(8, 12),\n    '5' + h.slice(13, 16),\n    ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16) + h.slice(17, 20),\n    h.slice(20, 32),\n  ].join('-');\n}\nconst event_id = stableUuid(`${SOURCE}:${envelope.sessionId}:${msgId}`);\n\n// 4) Contato: data.from é sempre \"<numero>@s.whatsapp.net\" (ou LID, ver README).\nconst from = String(data.from || '');\nconst digits = from.replace(/@.*$/, '').replace(/\\D/g, '');\nconst phone = digits.length >= 8 ? `+${digits}` : null;\nif (!phone) throw new Error(`[${SOURCE}] evento ${event_id} sem número de origem`);\n\nconst contentRaw = data.content !== undefined && data.content !== null && data.content !== '' ? data.content : data.caption;\nconst content = contentRaw === undefined || contentRaw === null ? null : (typeof contentRaw === 'string' ? contentRaw : JSON.stringify(contentRaw));\n\nconst parsed = envelope.timestamp ? new Date(envelope.timestamp) : null;\nconst occurred_at = parsed && !isNaN(parsed) ? parsed.toISOString() : new Date().toISOString();\n\nreturn [{\n  json: {\n    event_id,\n    source: SOURCE,\n    channel: CHANNEL,\n    event_type: envelope.event,\n    company_domain: null,\n    company_name: null,\n    person_email: null,\n    person_phone: phone,\n    person_name: data.pushName || null,\n    content,\n    occurred_at,\n    account_key: phone,\n    raw_payload: JSON.stringify(envelope),\n  },\n}];"
+      },
+      "id": "18707f80-9113-538f-b779-d945cfc130b6",
+      "name": "Normalizar WA-AKG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH c AS (\n  INSERT INTO companies (name, domain)\n  SELECT $3::text, $2::text\n  WHERE $2::text IS NOT NULL\n  ON CONFLICT (domain) DO NOTHING\n  RETURNING id\n),\ncompany AS (\n  SELECT id FROM c\n  UNION ALL\n  SELECT id FROM companies WHERE domain = $2::text\n  LIMIT 1\n),\np AS (\n  INSERT INTO people (company_id, email, phone, name)\n  VALUES ((SELECT id FROM company LIMIT 1), $4::text, $5::text, $6::text)\n  ON CONFLICT DO NOTHING\n  RETURNING id\n),\nperson AS (\n  SELECT id FROM p\n  UNION ALL\n  SELECT id FROM people\n  WHERE ($4::text IS NOT NULL AND email = $4::text)\n     OR ($5::text IS NOT NULL AND phone = $5::text)\n  LIMIT 1\n),\ni AS (\n  INSERT INTO interactions (event_id, company_id, person_id, channel, content, occurred_at, raw_payload)\n  VALUES (\n    $1::uuid,\n    (SELECT id FROM company LIMIT 1),\n    (SELECT id FROM person LIMIT 1),\n    $7::text,\n    $8::text,\n    $9::timestamptz,\n    $10::jsonb\n  )\n  ON CONFLICT (event_id) DO NOTHING\n  RETURNING id\n)\nSELECT id FROM i;",
+        "options": {
+          "queryReplacement": "={{ [ $json.event_id, $json.company_domain, $json.company_name, $json.person_email, $json.person_phone, $json.person_name, $json.channel, $json.content, $json.occurred_at, $json.raw_payload ] }}"
+        }
+      },
+      "id": "468f0f5e-a4db-5ae5-9f07-b41e7ae5a730",
+      "name": "CRM interação WA-AKG",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        600
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "CONFIGURE_ME",
+          "name": "CRM Postgres"
+        }
+      },
+      "notes": "Idempotente por event_id: ON CONFLICT DO NOTHING. Sempre emite um item para o Loren."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LOREN_API_URL }}/api/memory/{{ encodeURIComponent($('Normalizar WA-AKG').first().json.account_key) }}/notes",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.LOREN_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ kind: 'interaction', source_event_id: $('Normalizar WA-AKG').first().json.event_id, text: $('Normalizar WA-AKG').first().json.content || '(sem texto)', person_key: $('Normalizar WA-AKG').first().json.account_key }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "b8d7bdbb-35ba-5dcc-81d1-10e89cc39133",
+      "name": "Loren memória WA-AKG",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        600
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "A Loren deduplica por source_event_id, então o retry não duplica a nota."
+    }
+  ],
+  "connections": {
+    "Webhook Sellbird": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Sellbird",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Sellbird": {
+      "main": [
+        [
+          {
+            "node": "CRM interação Sellbird",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM interação Sellbird": {
+      "main": [
+        [
+          {
+            "node": "Loren memória Sellbird",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook WA-AKG": {
+      "main": [
+        [
+          {
+            "node": "Normalizar WA-AKG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar WA-AKG": {
+      "main": [
+        [
+          {
+            "node": "CRM interação WA-AKG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM interação WA-AKG": {
+      "main": [
+        [
+          {
+            "node": "Loren memória WA-AKG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

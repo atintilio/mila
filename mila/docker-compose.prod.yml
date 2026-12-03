@@ -1,0 +1,165 @@
+# Mila - stack de produção (VPS Ubuntu 22.04).
+#
+# Todas as portas publicadas ficam em 127.0.0.1. O acesso externo passa pelo Nginx
+# (80/443) e o painel do Sellbird só é alcançável via túnel SSH. Como o bind é em
+# loopback, o Docker não expõe essas portas publicamente, mesmo com o UFW ativo.
+name: mila
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-crm}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Executados só no primeiro start (volume vazio), em ordem alfabética:
+      - ./crm-infra/initdb/00-create-databases.sh:/docker-entrypoint-initdb.d/00-create-databases.sh:ro
+      - ./crm-infra/migrations/001_crm_schema.sql:/docker-entrypoint-initdb.d/002_crm_schema.sql:ro
+      - ./crm-infra/migrations/002_loren_memory.sql:/docker-entrypoint-initdb.d/003_loren_memory.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+
+  # Banco do WA-AKG. O upstream usa MySQL (Prisma provider = "mysql"), não PostgreSQL.
+  # Sem porta publicada: só a rede interna do compose acessa.
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD no .env}
+      MYSQL_DATABASE: wa_akg
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+
+  n8n:
+    image: ${N8N_IMAGE:-n8nio/n8n:latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: ${POSTGRES_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+      N8N_HOST: ${N8N_DOMAIN:?Defina N8N_DOMAIN no .env}
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_DOMAIN:?Defina N8N_DOMAIN no .env}/
+      N8N_PROXY_HOPS: "1"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Defina N8N_ENCRYPTION_KEY no .env}
+      GENERIC_TIMEZONE: America/Sao_Paulo
+      TZ: America/Sao_Paulo
+      # Os Code nodes leem $env (segredos e URL da Loren) e usam crypto (HMAC e hash do event_id).
+      # Trade-off: quem edita workflows no n8n consegue ler essas variáveis. Restrinja o painel.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      # Sellbird: header x-webhook-secret (a confirmar no upstream).
+      WEBHOOK_SHARED_SECRET: ${WEBHOOK_SHARED_SECRET:?Defina WEBHOOK_SHARED_SECRET no .env}
+      # WA-AKG: o upstream assina o envelope com HMAC-SHA256 (header X-Webhook-Signature).
+      # Use este mesmo valor no campo "secret" do webhook da sessão no painel do WA-AKG.
+      WA_AKG_WEBHOOK_SECRET: ${WA_AKG_WEBHOOK_SECRET:?Defina WA_AKG_WEBHOOK_SECRET no .env}
+      LOREN_API_URL: http://loren:3000
+      LOREN_API_KEY: ${LOREN_API_KEY:?Defina LOREN_API_KEY no .env}
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    logging: *default-logging
+
+  loren:
+    build:
+      context: ./loren
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/crm
+      LOREN_API_KEY: ${LOREN_API_KEY:?Defina LOREN_API_KEY no .env}
+      PORT: "3000"
+    expose:
+      - "3000"
+    logging: *default-logging
+
+  sellbird:
+    build:
+      context: ./sellbird/app
+    restart: unless-stopped
+    environment:
+      # Nomes de variáveis do Sellbird devem ser conferidos no README do projeto upstream.
+      PORT: "5555"
+      DATABASE_PATH: /data/sellbird.sqlite
+      ADMIN_PASSWORD: ${SELLBIRD_ADMIN_PASSWORD:?Defina SELLBIRD_ADMIN_PASSWORD no .env}
+      EVENTS_WEBHOOK_URL: http://n8n:5678/webhook/sellbird
+      WEBHOOK_SECRET: ${WEBHOOK_SHARED_SECRET:?Defina WEBHOOK_SHARED_SECRET no .env}
+    ports:
+      # Painel acessível APENAS via túnel SSH: ssh -L 5555:localhost:5555 user@IP
+      - "127.0.0.1:5555:5555"
+    volumes:
+      - sellbird_data:/data
+    logging: *default-logging
+
+  wa-akg:
+    build:
+      context: ./wa-akg/app
+      # Embutidas no build do Next.js: o domínio público precisa estar aqui.
+      args:
+        NEXT_PUBLIC_APP_URL: https://${WAAKG_DOMAIN:?Defina WAAKG_DOMAIN no .env}
+        NEXT_PUBLIC_API_URL: https://${WAAKG_DOMAIN}/api
+        NEXT_PUBLIC_SWAGGER_ENABLED: "false"
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      # Prisma (MySQL). O container roda "prisma db push" no start.
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@mysql:3306/wa_akg
+      AUTH_SECRET: ${AUTH_SECRET:?Defina AUTH_SECRET no .env}
+      BASE_URL: https://${WAAKG_DOMAIN:?Defina WAAKG_DOMAIN no .env}
+      NEXTAUTH_URL: https://${WAAKG_DOMAIN}
+      AUTH_TRUST_HOST: "true"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Defina ADMIN_EMAIL no .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD no .env}
+      TZ: America/Sao_Paulo
+      LOCALE: pt-BR
+      DEFAULT_LANGUAGE: pt
+    # Política anti-ban (10–30 s entre envios, 50/dia por sessão) é aplicada pelo patch
+    # wa-akg/patches/0001-mila-policy.patch. Webhooks são configurados por sessão no painel.
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - app_data:/app/data
+      - uploads_data:/app/uploads
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  mysql_data:
+  n8n_data:
+  sellbird_data:
+  app_data:
+  uploads_data:

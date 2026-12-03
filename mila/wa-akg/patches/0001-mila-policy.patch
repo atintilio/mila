@@ -1,0 +1,357 @@
+diff --git a/Dockerfile b/Dockerfile
+index 847aad0..9ffe5e1 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -12,15 +12,26 @@ ENV NEXTAUTH_SECRET="build_secret_must_be_at_least_32_characters_long_for_nextjs
+ # Dependency layer — cache-friendly: only rerun when package*.json changes
+ COPY package*.json ./
+ COPY prisma ./prisma/
+-RUN npm ci --legacy-peer-deps && npm cache clean --force
++# Mila: NODE_ENV=production acima faria o npm ci pular devDependencies (prisma, typescript).
++RUN NODE_ENV=development npm ci --legacy-peer-deps --include=dev && npm cache clean --force
++
++# Mila: variáveis NEXT_PUBLIC_* são embutidas no build; passar pelo compose (build.args).
++ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
++ARG NEXT_PUBLIC_API_URL=http://localhost:3000/api
++ARG NEXT_PUBLIC_SWAGGER_ENABLED=false
++ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
++ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
++ENV NEXT_PUBLIC_SWAGGER_ENABLED=$NEXT_PUBLIC_SWAGGER_ENABLED
+ 
+ # Source & build
+ COPY . .
+-RUN npx prisma generate && npm run build
++# Usa o CLI local (5.22, do lockfile); sem --no-install o npx poderia baixar outra versão.
++RUN npx --no-install prisma generate && npm run build
+ 
+ # Strip devDeps from node_modules after build
+ # tsx needed at runtime, kept explicitly
+-RUN npm prune --omit=dev && npm install --no-save tsx typescript
++# Mila: devDependencies são mantidas na imagem. O CLI do Prisma (prisma db push no start) e o tsx
++# vêm delas; remover com npm prune deixaria o runtime sem o CLI e tentaria baixá-lo da rede.
+ 
+ # Production image
+ FROM node:26-alpine AS runner
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index 2b376d0..75e6c80 100644
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -414,3 +414,12 @@ model BroadcastTemplate {
+   @@index([userId])
+   @@index([sessionId])
+ }
++
++// Mila: contador diário de envios por sessão (teto de 50/dia, ver antispam.ts)
++model SendQuota {
++  sessionId String
++  day       String @db.VarChar(10)
++  count     Int    @default(0)
++
++  @@id([sessionId, day])
++}
+diff --git a/src/modules/whatsapp/antispam.ts b/src/modules/whatsapp/antispam.ts
+index 6478da3..f64072c 100644
+--- a/src/modules/whatsapp/antispam.ts
++++ b/src/modules/whatsapp/antispam.ts
+@@ -1,31 +1,31 @@
+ import { prisma } from "@/lib/prisma";
+ import { logger } from "@/lib/logger";
+ 
+-interface AntiSpamConfig {
+-    antiSpamEnabled: boolean;
+-    spamLimit: number;
+-    spamInterval: number;
+-    spamDelayMin: number;
+-    spamDelayMax: number;
+-}
+-
+-interface QueueItem {
+-    id: number;
+-    sessionId: string;
+-    jid: string;
+-    messageType: string;
+-    queuedAt: number;
+-    resolve: () => void;
+-    reject: (err: any) => void;
++/**
++ * Política anti-ban do deploy Mila (regra de ouro 2 do CLAUDE.md).
++ *
++ * Aplicada SEMPRE, sem depender do painel:
++ *  - intervalo aleatório de 10 a 30 s entre envios de cada sessão (número);
++ *  - teto de 50 mensagens por dia (dia civil em TZ) por sessão.
++ *
++ * Ao atingir o teto, o envio é recusado com erro (não é postergado para o dia seguinte).
++ */
++export const MILA_MIN_GAP_MS = 10_000;
++export const MILA_MAX_GAP_MS = 30_000;
++export const MILA_DAILY_LIMIT = 50;
++
++const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
++
++function todayKey(): string {
++    const tz = process.env.TZ || "America/Sao_Paulo";
++    return new Date().toLocaleDateString("en-CA", { timeZone: tz }); // YYYY-MM-DD
+ }
+ 
+ class AntiSpamManager {
+     private static instance: AntiSpamManager;
+-    private sessionHistory: Map<string, number[]> = new Map();
+-    private configCache: Map<string, { config: AntiSpamConfig | null; cachedAt: number }> = new Map();
+-    private processing: Map<string, boolean> = new Map();
+-    private queues: Map<string, QueueItem[]> = new Map();
+-    private messageCounter = 0;
++    // Última fila de envio por sessão: garante uma reserva por vez e a ordem de chegada.
++    private chains: Map<string, Promise<void>> = new Map();
++    private lastSentAt: Map<string, number> = new Map();
+ 
+     private constructor() { }
+ 
+@@ -37,215 +37,49 @@ class AntiSpamManager {
+     }
+ 
+     /**
+-     * Enqueue a message and wait for it to be processed.
+-     * Returns only when it's this message's turn to send.
++     * Reserva a vez de envio da sessão. Resolve quando o envio pode prosseguir;
++     * rejeita se o teto diário foi atingido.
+      */
+-    async enqueue(sessionId: string, jid: string, content: any): Promise<void> {
+-        const config = await this.getAntiSpamConfig(sessionId);
+-
+-        if (!config || !config.antiSpamEnabled) {
+-            return; // Anti-spam disabled, send immediately
+-        }
+-
+-        const messageType = this.detectMessageType(content);
+-        const msgId = ++this.messageCounter;
+-
+-        return new Promise<void>((resolve, reject) => {
+-            const item: QueueItem = {
+-                id: msgId,
+-                sessionId,
+-                jid,
+-                messageType,
+-                queuedAt: Date.now(),
+-                resolve,
+-                reject,
+-            };
+-
+-            if (!this.queues.has(sessionId)) {
+-                this.queues.set(sessionId, []);
+-            }
+-            this.queues.get(sessionId)!.push(item);
+-
+-            const queue = this.queues.get(sessionId)!;
+-            const position = queue.length;
+-
+-            logger.debug("Anti-Spam", 
+-                `📥 QUEUED  | Session: ${sessionId} | #${msgId} | To: ${this.formatJid(jid)} | Type: ${messageType} | Queue position: ${position}`
+-            );
+-
+-            // Start processing if not already running
+-            this.processQueue(sessionId);
+-        });
++    enqueue(sessionId: string, jid: string, content: any): Promise<void> {
++        const previous = this.chains.get(sessionId) ?? Promise.resolve();
++        const current = previous.catch(() => undefined).then(() => this.gate(sessionId, jid, content));
++        this.chains.set(sessionId, current.catch(() => undefined));
++        return current;
+     }
+ 
+-    private async processQueue(sessionId: string) {
+-        if (this.processing.get(sessionId)) return; // Already processing
+-        this.processing.set(sessionId, true);
+-
+-        const config = await this.getAntiSpamConfig(sessionId);
+-        if (!config) {
+-            this.processing.set(sessionId, false);
+-            return;
++    private async gate(sessionId: string, jid: string, content: any): Promise<void> {
++        const day = todayKey();
++        const quota = await prisma.sendQuota.findUnique({
++            where: { sessionId_day: { sessionId, day } },
++            select: { count: true },
++        });
++        const sentToday = quota?.count ?? 0;
++        if (sentToday >= MILA_DAILY_LIMIT) {
++            logger.warn("Anti-Spam", `🛑 LIMIT  | Session: ${sessionId} | ${sentToday}/${MILA_DAILY_LIMIT} hoje | envio recusado`);
++            throw new Error(`Limite diário de ${MILA_DAILY_LIMIT} mensagens atingido para a sessão ${sessionId}`);
+         }
+ 
+-        while (true) {
+-            const queue = this.queues.get(sessionId);
+-            if (!queue || queue.length === 0) break;
+-
+-            const item = queue[0]; // Peek at front
+-            const now = Date.now();
+-            const history = this.sessionHistory.get(sessionId) || [];
+-
+-            // Clean history: keep only messages in the current window
+-            const windowStart = now - (config.spamInterval * 1000);
+-            const recentMessages = history.filter(ts => ts > windowStart);
+-            this.sessionHistory.set(sessionId, recentMessages);
+-
+-            if (recentMessages.length >= config.spamLimit) {
+-                // Rate limit reached — calculate and apply delay
+-                const delay = Math.floor(
+-                    Math.random() * (config.spamDelayMax - config.spamDelayMin + 1)
+-                ) + config.spamDelayMin;
+-
+-                const sendAt = new Date(now + delay);
+-                const waitingSince = now - item.queuedAt;
+-
+-                logger.warn("Anti-Spam", 
+-                    `⏳ DELAY   | Session: ${sessionId} | #${item.id} | Rate: ${recentMessages.length}/${config.spamLimit} in ${config.spamInterval}s | Delay: ${delay}ms | Send at: ${sendAt.toLocaleTimeString()} | Waiting: ${waitingSince}ms | Queue: ${queue.length} remaining`
+-                );
+-
+-                await this.sleep(delay);
+-
+-                // Re-fetch config (might have changed during delay)
+-                const freshConfig = await this.getAntiSpamConfig(sessionId);
+-                if (!freshConfig || !freshConfig.antiSpamEnabled) {
+-                    // Anti-spam was disabled during delay, flush all
+-                    logger.warn("Anti-Spam", `⚡ DISABLED | Session: ${sessionId} | Flushing ${queue.length} queued messages immediately`);
+-                    while (queue.length > 0) {
+-                        const q = queue.shift()!;
+-                        this.recordSend(sessionId);
+-                        q.resolve();
+-                    }
+-                    break;
+-                }
+-                continue; // Re-check rate after delay
+-            }
+-
+-            // Rate is within limit — send this message
+-            queue.shift(); // Remove from queue
+-            this.recordSend(sessionId);
+-
+-            const totalWait = now - item.queuedAt;
+-            const remainingInQueue = queue.length;
+-
+-            if (totalWait > 50) {
+-                logger.success("Anti-Spam", 
+-                    `✅ SENDING | Session: ${sessionId} | #${item.id} | To: ${this.formatJid(item.jid)} | Type: ${item.messageType} | Waited: ${totalWait}ms | Queue: ${remainingInQueue} remaining`
+-                );
+-            } else {
+-                logger.success("Anti-Spam", 
+-                    `✅ INSTANT | Session: ${sessionId} | #${item.id} | To: ${this.formatJid(item.jid)} | Type: ${item.messageType} | Rate: ${recentMessages.length + 1}/${config.spamLimit} | Queue: ${remainingInQueue} remaining`
+-                );
++        const last = this.lastSentAt.get(sessionId);
++        if (last !== undefined) {
++            const gap = MILA_MIN_GAP_MS + Math.floor(Math.random() * (MILA_MAX_GAP_MS - MILA_MIN_GAP_MS + 1));
++            const wait = last + gap - Date.now();
++            if (wait > 0) {
++                logger.warn("Anti-Spam", `⏳ PACING | Session: ${sessionId} | aguardando ${wait}ms antes do próximo envio`);
++                await sleep(wait);
+             }
+-
+-            item.resolve();
+-        }
+-
+-        this.processing.set(sessionId, false);
+-    }
+-
+-    private recordSend(sessionId: string) {
+-        const history = this.sessionHistory.get(sessionId) || [];
+-        history.push(Date.now());
+-        // Keep only last 60 seconds of history
+-        this.sessionHistory.set(
+-            sessionId,
+-            history.filter(ts => ts > Date.now() - 60000)
+-        );
+-    }
+-
+-    private detectMessageType(content: any): string {
+-        if (!content) return "unknown";
+-        if (content.text) return "text";
+-        if (content.image) return "image";
+-        if (content.video) return "video";
+-        if (content.audio) return "audio";
+-        if (content.document) return "document";
+-        if (content.sticker) return "sticker";
+-        if (content.react) return "reaction";
+-        if (content.delete) return "delete";
+-        if (content.poll) return "poll";
+-        if (content.location) return "location";
+-        if (content.contact) return "contact";
+-        return "other";
+-    }
+-
+-    private formatJid(jid: string): string {
+-        if (jid.endsWith("@s.whatsapp.net")) {
+-            return jid.replace("@s.whatsapp.net", "");
+-        }
+-        if (jid.endsWith("@g.us")) {
+-            return `group:${jid.replace("@g.us", "").slice(-6)}`;
+-        }
+-        return jid.slice(0, 15);
+-    }
+-
+-    private sleep(ms: number): Promise<void> {
+-        return new Promise(resolve => setTimeout(resolve, ms));
+-    }
+-
+-    /**
+-     * Fetch anti-spam config with 10-second cache
+-     */
+-    private async getAntiSpamConfig(sessionId: string): Promise<AntiSpamConfig | null> {
+-        const cached = this.configCache.get(sessionId);
+-        if (cached && (Date.now() - cached.cachedAt) < 10000) {
+-            return cached.config;
+         }
+ 
+-        try {
+-            const session = await prisma.session.findUnique({
+-                where: { sessionId },
+-                select: {
+-                    botConfig: {
+-                        select: {
+-                            antiSpamEnabled: true,
+-                            spamLimit: true,
+-                            spamInterval: true,
+-                            spamDelayMin: true,
+-                            spamDelayMax: true
+-                        }
+-                    }
+-                }
+-            });
+-
+-            if (!session || !session.botConfig) {
+-                this.configCache.set(sessionId, { config: null, cachedAt: Date.now() });
+-                return null;
+-            }
+-
+-            const row = session.botConfig;
+-            const config: AntiSpamConfig = {
+-                antiSpamEnabled: Boolean(row.antiSpamEnabled),
+-                spamLimit: Number(row.spamLimit) || 5,
+-                spamInterval: Number(row.spamInterval) || 10,
+-                spamDelayMin: Number(row.spamDelayMin) || 1000,
+-                spamDelayMax: Number(row.spamDelayMax) || 3000,
+-            };
+-
+-            this.configCache.set(sessionId, { config, cachedAt: Date.now() });
+-            return config;
+-        } catch (error) {
+-            logger.error("Anti-Spam", `❌ ERROR   | Config fetch failed for ${sessionId}:`, error);
+-            this.configCache.set(sessionId, { config: null, cachedAt: Date.now() });
+-            return null;
+-        }
++        await prisma.sendQuota.upsert({
++            where: { sessionId_day: { sessionId, day } },
++            create: { sessionId, day, count: 1 },
++            update: { count: { increment: 1 } },
++        });
++        this.lastSentAt.set(sessionId, Date.now());
++        logger.success("Anti-Spam", `✅ SEND   | Session: ${sessionId} | ${sentToday + 1}/${MILA_DAILY_LIMIT} hoje | To: ${jid.slice(0, 15)} | ${content ? "ok" : "vazio"}`);
+     }
+ 
+-    /** Clear cache for a session (call when config is updated) */
+-    clearCache(sessionId: string) {
+-        this.configCache.delete(sessionId);
+-    }
++    /** Mantido por compatibilidade com o código upstream. A política não usa cache de configuração. */
++    clearCache(_sessionId: string) { }
+ }
+ 
+ export const antispam = AntiSpamManager.getInstance();

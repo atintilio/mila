@@ -1,0 +1,9 @@
+# Repositórios upstream clonados pelo deploy (Sellbird, WA-AKG, Nod) - não versionar
+sellbird/app/
+wa-akg/app/
+nod/app/
+
+# Segredos
+.env
+.env.*
+!.env.example
