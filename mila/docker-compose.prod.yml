@@ -25,6 +25,7 @@ services:
       - ./crm-infra/initdb/00-create-databases.sh:/docker-entrypoint-initdb.d/00-create-databases.sh:ro
       - ./crm-infra/migrations/001_crm_schema.sql:/docker-entrypoint-initdb.d/002_crm_schema.sql:ro
       - ./crm-infra/migrations/002_lorem_memory.sql:/docker-entrypoint-initdb.d/003_loren_memory.sql:ro
+      - ./crm-infra/migrations/003_auth.sql:/docker-entrypoint-initdb.d/004_auth.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
@@ -85,6 +86,25 @@ services:
       - "127.0.0.1:5678:5678"
     volumes:
       - n8n_data:/home/node/.n8n
+    logging: *default-logging
+
+  web:
+    # Landing + login + painel e API de autenticação (/api/*) na mesma origem. Nginx: proxy do domínio do site para 127.0.0.1:4100.
+    build:
+      context: .
+      dockerfile: auth/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/crm
+      APP_URL: ${APP_URL:?Defina APP_URL no .env}
+      MASTER_EMAIL: ${MASTER_EMAIL:?Defina MASTER_EMAIL no .env}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    ports:
+      - "127.0.0.1:4100:4100"
     logging: *default-logging
 
   loren:

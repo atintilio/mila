@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Painel · Mila</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#060403" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Geist:wght@300..600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="auth.css" />
+</head>
+<body class="auth-page">
+  <header class="auth-top">
+    <a href="./" class="brand" aria-label="Mila, voltar ao site">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 43V21h7l9 12 9-12h7v22h-7V31l-9 12-9-12v12z" fill="currentColor"/></svg>
+      <span>Mila</span>
+    </a>
+    <div class="me" data-me hidden>
+      <span><strong data-me-name></strong> <small data-me-role></small></span>
+      <button class="btn btn-ghost btn-sm" type="button" data-logout>Sair</button>
+    </div>
+  </header>
+
+  <main class="panel" id="conteudo" aria-busy="true">
+    <p class="eyebrow">Painel</p>
+    <h1 class="h2 panel-title">Olá, <span data-me-first>…</span>.</h1>
+    <p class="auth-sub" data-role-note></p>
+
+    <section class="panel-card" data-admin hidden aria-labelledby="invite-title">
+      <h2 id="invite-title" class="panel-h">Convidar usuário</h2>
+      <p class="panel-note">A pessoa recebe um link de uso único, válido por 24 horas, para definir nome e senha.</p>
+      <form class="invite" data-invite novalidate>
+        <div class="fld">
+          <label for="inv-email">E-mail</label>
+          <input id="inv-email" name="email" type="email" autocomplete="off" required />
+        </div>
+        <div class="fld">
+          <label for="inv-role">Papel</label>
+          <select id="inv-role" name="role"></select>
+        </div>
+        <button class="btn btn-primary auth-submit" type="submit">Enviar convite</button>
+      </form>
+    </section>
+
+    <section class="panel-card" data-admin hidden aria-labelledby="users-title">
+      <h2 id="users-title" class="panel-h">Usuários</h2>
+      <div class="table-wrap">
+        <table class="users">
+          <thead><tr><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col">Status</th><th scope="col">Último acesso</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody data-users></tbody>
+        </table>
+      </div>
+      <h3 class="panel-h3" data-invites-title hidden>Convites pendentes</h3>
+      <ul class="invites" data-invites></ul>
+    </section>
+
+    <p class="auth-msg" role="status" aria-live="polite" data-msg></p>
+  </main>
+
+  <script src="auth.js" defer></script>
+  <script src="painel.js" defer></script>
+</body>
+</html>

@@ -7,3 +7,6 @@ nod/app/
 .env
 .env.*
 !.env.example
+
+# Dependências Node
+node_modules/

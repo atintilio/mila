@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Entrar · Mila</title>
+  <meta name="description" content="Acesso ao painel da Mila." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#060403" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Geist:wght@300..600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="auth.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-glow" aria-hidden="true"></div>
+  <header class="auth-top">
+    <a href="./" class="brand" aria-label="Mila, voltar ao site">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 43V21h7l9 12 9-12h7v22h-7V31l-9 12-9-12v12z" fill="currentColor"/></svg>
+      <span>Mila</span>
+    </a>
+    <a href="./" class="auth-back">← Voltar ao site</a>
+  </header>
+
+  <main class="auth-main">
+    <section class="auth-card" aria-labelledby="auth-title">
+      <p class="eyebrow" id="auth-eyebrow">Painel</p>
+      <h1 class="auth-title" id="auth-title">Entrar na Mila</h1>
+      <p class="auth-sub" id="auth-sub">Use o e-mail e a senha da sua conta.</p>
+
+      <!-- Entrar -->
+      <form class="auth-form" data-view="login" novalidate>
+        <div class="fld">
+          <label for="login-email">E-mail</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" required inputmode="email" />
+        </div>
+        <div class="fld">
+          <label for="login-password">Senha</label>
+          <div class="pw">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+            <button type="button" class="pw-toggle" aria-controls="login-password" aria-pressed="false">Mostrar</button>
+          </div>
+        </div>
+        <button class="btn btn-primary auth-submit" type="submit">Entrar</button>
+        <button class="auth-link" type="button" data-go="forgot">Esqueci a senha</button>
+      </form>
+
+      <!-- Primeiro acesso: nenhum usuário ainda -->
+      <form class="auth-form" data-view="first" hidden novalidate>
+        <ol class="auth-steps">
+          <li>Enviamos um convite ao e-mail do master, definido no servidor.</li>
+          <li>Abra o link do e-mail (vale por 24 horas).</li>
+          <li>Defina seu nome e senha. Pronto: você é o master.</li>
+        </ol>
+        <button class="btn btn-primary auth-submit" type="submit">Enviar convite ao master</button>
+      </form>
+
+      <!-- Convite (criar conta) ou redefinição de senha -->
+      <form class="auth-form" data-view="setup" hidden novalidate>
+        <div class="fld" data-only="convite">
+          <label for="setup-name">Seu nome</label>
+          <input id="setup-name" name="name" type="text" autocomplete="name" maxlength="120" required />
+        </div>
+        <div class="fld">
+          <label for="setup-password">Nova senha</label>
+          <div class="pw">
+            <input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required aria-describedby="pw-rules" />
+            <button type="button" class="pw-toggle" aria-controls="setup-password" aria-pressed="false">Mostrar</button>
+          </div>
+          <ul class="pw-rules" id="pw-rules">
+            <li data-rule="len">Pelo menos 12 caracteres (uma frase curta funciona bem)</li>
+            <li data-rule="match">As duas senhas iguais</li>
+          </ul>
+        </div>
+        <div class="fld">
+          <label for="setup-confirm">Repita a senha</label>
+          <input id="setup-confirm" name="confirm" type="password" autocomplete="new-password" required />
+        </div>
+        <button class="btn btn-primary auth-submit" type="submit">Salvar e entrar</button>
+      </form>
+
+      <!-- Esqueci a senha -->
+      <form class="auth-form" data-view="forgot" hidden novalidate>
+        <div class="fld">
+          <label for="forgot-email">E-mail da conta</label>
+          <input id="forgot-email" name="email" type="email" autocomplete="username" required inputmode="email" />
+        </div>
+        <button class="btn btn-primary auth-submit" type="submit">Enviar link de redefinição</button>
+        <button class="auth-link" type="button" data-go="login">Voltar para entrar</button>
+      </form>
+
+      <p class="auth-msg" role="status" aria-live="polite" data-msg></p>
+    </section>
+    <p class="auth-foot">Sessão protegida: cookie só de servidor, expira em 12 horas, bloqueio após tentativas seguidas.</p>
+  </main>
+
+  <script src="auth.js" defer></script>
+  <script src="login.js" defer></script>
+</body>
+</html>

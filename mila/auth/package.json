@@ -1,0 +1,8 @@
+{
+  "name": "mila-auth",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node src/server.js", "test": "node --test test/" },
+  "dependencies": { "nodemailer": "^6.9.16", "pg": "^8.13.1" }
+}
