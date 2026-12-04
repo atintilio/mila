@@ -3,178 +3,254 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <title>Mila — prospecção com memória de relacionamento</title>
-  <meta name="description" content="Mila orquestra campanhas de e-mail e WhatsApp, com aprovação humana e memória de cada relacionamento." />
+  <title>Mila — prospecção de vendas complexas com memória e aprovação humana</title>
+  <meta name="description" content="A Mila prepara campanhas de e-mail e WhatsApp, espera a sua aprovação e grava cada resposta no CRM. O próximo contato já começa com o contexto da conta." />
   <meta name="theme-color" content="#060403" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="canonical" href="https://gtm.mila.argusprime.com.br/" />
+
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Mila" />
-  <meta property="og:title" content="Mila — prospecção com memória de relacionamento" />
-  <meta property="og:description" content="Prospecção de vendas complexas com aprovação humana, ritmo seguro e contexto em cada follow-up." />
+  <meta property="og:locale" content="pt_BR" />
   <meta property="og:url" content="https://gtm.mila.argusprime.com.br/" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:title" content="Mila — cada conversa começa de onde a última parou" />
+  <meta property="og:description" content="Prospecção de vendas complexas por e-mail e WhatsApp, com aprovação humana, CRM que se atualiza sozinho e memória de relacionamento." />
+  <meta property="og:image" content="https://gtm.mila.argusprime.com.br/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Mila: cada conversa começa de onde a última parou." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Mila — cada conversa começa de onde a última parou" />
+  <meta name="twitter:description" content="E-mail e WhatsApp com aprovação humana, CRM automático e memória de cada conta." />
+  <meta name="twitter:image" content="https://gtm.mila.argusprime.com.br/og.jpg" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Geist:wght@300..700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Geist:wght@300..600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <!-- Liga os estados iniciais animados antes da pintura; se app.js não rodar em 2,5 s, desliga (conteúdo nunca fica oculto). -->
+  <script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches){document.documentElement.classList.add("motion");setTimeout(function(){if(!window.milaReady)document.documentElement.classList.remove("motion")},2500)}</script>
 </head>
 <body>
-  <div class="grain" aria-hidden="true"></div>
-  <div class="cursor" aria-hidden="true"><span class="cursor-label"></span></div>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <div class="progress" aria-hidden="true"><span data-progress></span></div>
 
   <header class="nav" data-nav>
-    <a href="#top" class="brand" aria-label="Mila, início">Mila</a>
-    <nav class="nav-links" aria-label="Principal">
-      <a href="#recursos">Recursos</a>
-      <a href="#como-funciona">Como funciona</a>
-      <a href="#produto">Produto</a>
-      <a href="#contato" class="nav-cta">Falar com a gente</a>
+    <a href="#topo" class="brand" aria-label="Mila, início">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 43V21h7l9 12 9-12h7v22h-7V31l-9 12-9-12v12z" fill="currentColor"/></svg>
+      <span>Mila</span>
+    </a>
+    <nav class="nav-pill" aria-label="Principal">
+      <a href="#capacidades">Capacidades</a>
+      <a href="#fluxo">Fluxo</a>
+      <a href="#outbox">Outbox</a>
+      <a href="#memoria">Memória</a>
     </nav>
+    <div class="nav-end">
+      <a href="login.html" class="nav-login">Entrar</a>
+      <a href="#contato" class="nav-cta">Pedir demo <span aria-hidden="true">→</span></a>
+    </div>
   </header>
 
-  <main id="top">
-    <section class="hero" data-hero>
-      <div class="hero-inner">
-        <p class="eyebrow" data-hero-rise>Prospecção com memória</p>
-        <h1 class="hero-title" data-motion-text>
-          <span class="line"><span>Cada contato</span></span>
-          <span class="line"><span>tem <em>histórico</em>.</span></span>
+  <nav class="index" aria-label="Seções da página" data-index>
+    <span class="index-rail" aria-hidden="true"><i data-index-fill></i></span>
+    <a href="#manifesto" data-index-link><span>Por quê</span></a>
+    <a href="#capacidades" data-index-link><span>Capacidades</span></a>
+    <a href="#fluxo" data-index-link><span>Fluxo</span></a>
+    <a href="#outbox" data-index-link><span>Outbox</span></a>
+    <a href="#memoria" data-index-link><span>Memória</span></a>
+    <a href="#contato" data-index-link><span>Contato</span></a>
+  </nav>
+
+  <main id="conteudo">
+    <!-- 1. Hero -->
+    <section class="hero" id="topo" data-hero>
+      <div class="hero-bg" aria-hidden="true" data-hero-bg>
+        <span class="orb orb-a"></span><span class="orb orb-b"></span>
+        <svg class="orbit" viewBox="0 0 600 600"><circle cx="300" cy="300" r="220"/><circle cx="300" cy="300" r="290"/></svg>
+      </div>
+      <div class="hero-copy">
+        <p class="tag" data-rise><span class="tag-dot" aria-hidden="true"></span>Prospecção para vendas complexas</p>
+        <h1 class="display" data-mask>
+          <span class="ln"><span>Cada conversa</span></span>
+          <span class="ln"><span>começa de onde</span></span>
+          <span class="ln"><span>a última <em>parou.</em></span></span>
         </h1>
-        <p class="hero-sub" data-hero-rise>
-          A Mila dispara campanhas de e-mail e WhatsApp, espera a sua aprovação e guarda cada
-          conversa para que o próximo contato seja sempre o certo.
-        </p>
-        <div class="hero-actions" data-hero-rise>
-          <a class="btn btn-primary" href="#contato">Quero testar <span aria-hidden="true">↗</span></a>
-          <a class="btn btn-ghost" href="#como-funciona">Ver como funciona</a>
+        <p class="lead" data-rise>A Mila prepara campanhas de e-mail e WhatsApp, espera a sua aprovação e grava cada resposta no CRM. No próximo contato, você já sabe o que foi dito, por quem e o que ficou pendente.</p>
+        <div class="actions" data-rise>
+          <a class="btn btn-primary" href="#contato">Ver a Mila com a minha lista <span class="btn-ico" aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="#fluxo">Como funciona</a>
         </div>
       </div>
-      <div class="hero-plate" data-hero-plate aria-hidden="true">
-        <div class="plate-ring"></div>
-        <div class="plate-core"></div>
-        <div class="plate-chip chip-a">E-mail aprovado</div>
-        <div class="plate-chip chip-b">WhatsApp em fila · 10–30 s</div>
-        <div class="plate-chip chip-c">Memória atualizada</div>
+      <ul class="hero-cards" aria-label="Exemplos do que a Mila mostra">
+        <li class="hcard hcard-a" data-float><span class="k">Outbox</span><strong>3 mensagens aguardam você</strong></li>
+        <li class="hcard hcard-b" data-float><span class="k">WhatsApp</span><strong>Próximo envio em 18 s</strong><i class="meter" aria-hidden="true"></i></li>
+        <li class="hcard hcard-c" data-float><span class="k">Memória</span><strong>Ana pediu proposta em março</strong></li>
+      </ul>
+      <p class="scroll-cue" aria-hidden="true"><span></span>Role</p>
+    </section>
+
+    <!-- 2. Manifesto: palavras acendem com o scroll (seção fixada) -->
+    <section class="manifesto" id="manifesto" data-manifesto>
+      <div class="manifesto-pin">
+        <p class="eyebrow">Por que a Mila existe</p>
+        <p class="manifesto-text" data-words>Venda complexa tem seis decisores, três meses de silêncio e uma proposta que volta para a gaveta. Quem retoma a conversa precisa lembrar de tudo. A Mila lembra por você e deixa a decisão de enviar sempre com uma pessoa.</p>
       </div>
     </section>
 
-    <div class="marquee" aria-hidden="true">
-      <div class="marquee-track">
-        <span>E-mail</span><span>WhatsApp</span><span>Aprovação humana</span><span>CRM próprio</span><span>Memória de relacionamento</span><span>Limite diário</span>
-        <span>E-mail</span><span>WhatsApp</span><span>Aprovação humana</span><span>CRM próprio</span><span>Memória de relacionamento</span><span>Limite diário</span>
-      </div>
-    </div>
-
-    <section id="recursos" class="section">
-      <div class="section-head" data-reveal>
-        <p class="eyebrow">Recursos</p>
-        <h2 class="h2">Feita para quem prospecta com cuidado, não com volume.</h2>
-      </div>
-      <div class="feature-grid">
-        <article class="feature" data-reveal>
-          <span class="feature-index">01</span>
-          <h3>Aprovação antes de qualquer envio</h3>
-          <p>Nada sai em massa sem revisão. Cada disparo passa por um Outbox que você aprova.</p>
+    <!-- 3. Capacidades: bento revelado progressivamente -->
+    <section class="section" id="capacidades">
+      <header class="head">
+        <p class="eyebrow" data-reveal>Capacidades</p>
+        <h2 class="h2" data-mask><span class="ln"><span>Cinco peças que</span></span><span class="ln"><span>trabalham <em>juntas.</em></span></span></h2>
+      </header>
+      <div class="bento">
+        <article class="cell cell-xl" data-card>
+          <span class="cell-k">01 · Aprovação humana</span>
+          <h3>Nada sai sem um sim.</h3>
+          <p>Toda campanha passa pelo Outbox. Você lê, edita, segura ou aprova mensagem por mensagem antes de qualquer envio.</p>
+          <div class="approve" aria-hidden="true">
+            <span class="approve-row"><i></i>Carlos Lima · primeiro contato<b class="ok">Aprovado</b></span>
+            <span class="approve-row"><i></i>Julia Melo · follow-up<b class="wait">Aguardando</b></span>
+          </div>
         </article>
-        <article class="feature" data-reveal>
-          <span class="feature-index">02</span>
-          <h3>Ritmo que protege o número</h3>
-          <p>Pausas aleatórias entre envios e teto diário por número para manter a conta saudável.</p>
+        <article class="cell" data-card>
+          <span class="cell-k">02 · WhatsApp</span>
+          <h3>Ritmo que protege o seu número.</h3>
+          <p>Intervalo aleatório de 10 a 30 segundos entre mensagens e teto de 50 envios por dia em cada número.</p>
+          <p class="cell-big" aria-hidden="true">10–30<small>s</small></p>
         </article>
-        <article class="feature" data-reveal>
-          <span class="feature-index">03</span>
-          <h3>Histórico que não se perde</h3>
-          <p>Cada resposta, por e-mail ou WhatsApp, entra no CRM e alimenta a memória do relacionamento.</p>
+        <article class="cell" data-card>
+          <span class="cell-k">03 · E-mail</span>
+          <h3>Sequências com a fila à vista.</h3>
+          <p>Cada etapa da sequência aparece antes do envio, e cada resposta vai para o histórico da conta.</p>
         </article>
-        <article class="feature" data-reveal>
-          <span class="feature-index">04</span>
-          <h3>Follow-up com contexto</h3>
-          <p>Antes de escrever, a Mila mostra o que já foi dito, o que ficou em aberto e o melhor momento para voltar.</p>
+        <article class="cell" data-card>
+          <span class="cell-k">04 · CRM</span>
+          <h3>O CRM se atualiza sozinho.</h3>
+          <p>Respostas de e-mail e WhatsApp viram interações da pessoa e da empresa, sem digitação e sem registro duplicado.</p>
+        </article>
+        <article class="cell" data-card>
+          <span class="cell-k">05 · Memória de relacionamento</span>
+          <h3>Contexto antes de cada follow-up.</h3>
+          <p>A Mila resume o que já foi dito, quem participou e o que ficou em aberto naquela conta. Você escreve sabendo onde a conversa está.</p>
         </article>
       </div>
     </section>
 
-    <section id="como-funciona" class="section process" data-process>
-      <div class="process-sticky">
-        <p class="eyebrow">Como funciona</p>
-        <h2 class="h2">Do lead à resposta, em quatro movimentos.</h2>
-        <div class="process-bar"><span data-process-bar></span></div>
+    <!-- 4. Fluxo: seção fixada, passos trocam com o scroll -->
+    <section class="flow" id="fluxo" data-flow>
+      <div class="flow-pin">
+        <div class="flow-side">
+          <p class="eyebrow">Fluxo</p>
+          <h2 class="h2">Da lista à resposta em quatro movimentos.</h2>
+          <ol class="flow-list">
+            <li data-flow-item class="is-active"><span>01</span>Importe a lista</li>
+            <li data-flow-item><span>02</span>Monte a campanha</li>
+            <li data-flow-item><span>03</span>Aprove no Outbox</li>
+            <li data-flow-item><span>04</span>Retome com contexto</li>
+          </ol>
+        </div>
+        <div class="flow-stage">
+          <article class="stage-card is-active" data-flow-card>
+            <span class="stage-n" aria-hidden="true">01</span>
+            <h3>Importe a lista</h3>
+            <p>Traga contatos do CRM ou de uma planilha. Cada linha vira uma pessoa ligada à empresa certa, sem duplicar quem já existe.</p>
+            <ul class="chips"><li>Planilha</li><li>CRM</li><li>Deduplicação</li></ul>
+          </article>
+          <article class="stage-card" data-flow-card>
+            <span class="stage-n" aria-hidden="true">02</span>
+            <h3>Monte a campanha</h3>
+            <p>Escolha canal e sequência. A fila completa aparece antes de qualquer disparo, com o limite do dia calculado.</p>
+            <ul class="chips"><li>E-mail</li><li>WhatsApp</li><li>Sequência</li></ul>
+          </article>
+          <article class="stage-card" data-flow-card>
+            <span class="stage-n" aria-hidden="true">03</span>
+            <h3>Aprove no Outbox</h3>
+            <p>Você revisa cada mensagem. Só o que recebe o seu sim entra na fila de envio.</p>
+            <ul class="chips"><li>Revisão</li><li>Edição</li><li>Bloqueio</li></ul>
+          </article>
+          <article class="stage-card" data-flow-card>
+            <span class="stage-n" aria-hidden="true">04</span>
+            <h3>Retome com contexto</h3>
+            <p>As respostas chegam com o histórico ao lado. O próximo contato já sai sabendo o que a conta pediu.</p>
+            <ul class="chips"><li>Histórico</li><li>Resumo</li><li>Próximo passo</li></ul>
+          </article>
+          <div class="stage-bar" aria-hidden="true"><i data-flow-bar></i></div>
+        </div>
       </div>
-      <ol class="process-steps">
-        <li class="step" data-step>
-          <span class="step-num">1</span>
-          <h3>Importe a lista</h3>
-          <p>Traga contatos do seu CRM ou de uma planilha. Cada um vira uma pessoa com empresa e origem.</p>
-        </li>
-        <li class="step" data-step>
-          <span class="step-num">2</span>
-          <h3>Monte a campanha</h3>
-          <p>Escolha o canal, escreva a mensagem e veja a fila completa antes de liberar qualquer envio.</p>
-        </li>
-        <li class="step" data-step>
-          <span class="step-num">3</span>
-          <h3>Aprove no Outbox</h3>
-          <p>Você revisa, ajusta ou segura cada mensagem. Só o que for aprovado entra na fila de envio.</p>
-        </li>
-        <li class="step" data-step>
-          <span class="step-num">4</span>
-          <h3>Responda com contexto</h3>
-          <p>As respostas chegam organizadas, com o histórico inteiro ao lado, prontas para o próximo passo.</p>
-        </li>
-      </ol>
+      <!-- Versão sem fixação (mobile e movimento reduzido) usa a mesma marcação: os cards ficam empilhados. -->
     </section>
 
-    <section id="produto" class="section product">
-      <div class="section-head" data-reveal>
-        <p class="eyebrow">Produto</p>
-        <h2 class="h2">Um Outbox que você entende em cinco segundos.</h2>
-      </div>
-      <div class="outbox" data-reveal>
-        <div class="outbox-row is-approved">
-          <span class="dot"></span>
-          <div><strong>Ana Ribeiro · Acme</strong><small>E-mail · proposta de demo</small></div>
-          <span class="status">Aprovado</span>
-        </div>
-        <div class="outbox-row is-queued">
-          <span class="dot"></span>
-          <div><strong>Carlos Lima · Foundry</strong><small>WhatsApp · primeiro contato</small></div>
-          <span class="status">Na fila</span>
-        </div>
-        <div class="outbox-row is-held">
-          <span class="dot"></span>
-          <div><strong>Julia Melo · Helio</strong><small>E-mail · follow-up</small></div>
-          <span class="status">Aguardando você</span>
-        </div>
-        <div class="outbox-foot">
-          <span>Hoje: 12 de 50 envios</span>
-          <span class="bar"><i></i></span>
+    <!-- 5. Outbox: escala e cor mudam ao entrar -->
+    <section class="outbox-sec" id="outbox" data-outbox>
+      <div class="section">
+        <header class="head head-split">
+          <div>
+            <p class="eyebrow" data-reveal>Outbox</p>
+            <h2 class="h2" data-mask><span class="ln"><span>O Outbox cabe</span></span><span class="ln"><span>numa <em>olhada.</em></span></span></h2>
+          </div>
+          <p class="head-note" data-reveal>Quem aprovou, o que está na fila e o que espera por você. Tudo no mesmo lugar, com o limite do dia sempre visível.</p>
+        </header>
+        <div class="outbox" data-outbox-panel role="img" aria-label="Exemplo do Outbox: uma mensagem aprovada, uma na fila e uma aguardando aprovação; 12 de 50 envios usados hoje.">
+          <div class="ob-top"><span>Outbox · hoje</span><span class="ob-live"><i></i>ao vivo</span></div>
+          <div class="ob-row ok" data-ob-row><span class="av">AR</span><div><strong>Ana Ribeiro · Acme</strong><small>E-mail · proposta de demo</small></div><b>Aprovado</b></div>
+          <div class="ob-row queue" data-ob-row><span class="av">CL</span><div><strong>Carlos Lima · Foundry</strong><small>WhatsApp · primeiro contato</small></div><b>Na fila · 18 s</b></div>
+          <div class="ob-row hold" data-ob-row><span class="av">JM</span><div><strong>Julia Melo · Helio</strong><small>E-mail · follow-up</small></div><b>Aguardando você</b></div>
+          <div class="ob-foot"><span>12 de 50 envios</span><span class="ob-bar"><i data-ob-bar></i></span></div>
         </div>
       </div>
     </section>
 
-    <section id="contato" class="section cta">
-      <div class="cta-card" data-reveal>
-        <p class="eyebrow">Próximo passo</p>
-        <h2 class="h2">Veja a Mila rodando com a sua lista.</h2>
-        <form class="cta-form" action="#" method="post" onsubmit="event.preventDefault(); this.classList.add('is-sent');">
-          <label class="sr-only" for="email">Seu e-mail de trabalho</label>
-          <input id="email" name="email" type="email" required placeholder="voce@empresa.com.br" />
-          <button class="btn btn-primary" type="submit">Pedir demonstração</button>
-          <p class="form-ok">Recebemos. A gente responde em até um dia útil.</p>
+    <!-- 6. Memória: trilha horizontal fixada -->
+    <section class="memory" id="memoria" data-memory>
+      <div class="memory-pin">
+        <header class="memory-head">
+          <p class="eyebrow">Memória de relacionamento</p>
+          <h2 class="h2">Uma conta, seis meses, nenhum detalhe perdido.</h2>
+          <p class="note">Exemplo ilustrativo.</p>
+        </header>
+        <ol class="track" data-track>
+          <li class="mem"><span class="mem-k">Fev · E-mail</span><p>Primeiro contato com Ana Ribeiro, diretora de operações. Pediu o material técnico.</p></li>
+          <li class="mem"><span class="mem-k">Mar · WhatsApp</span><p>Ana levou o tema ao CFO. Objeção registrada: prazo de implantação.</p></li>
+          <li class="mem"><span class="mem-k">Abr · Reunião</span><p>Demo com três pessoas. O jurídico pediu uma cláusula sobre dados.</p></li>
+          <li class="mem"><span class="mem-k">Jun · Silêncio</span><p>41 dias sem resposta. O orçamento foi revisto no trimestre.</p></li>
+          <li class="mem mem-hi"><span class="mem-k">Jul · A Mila sugere</span><p>Retomar com Ana citando a cláusula de dados aprovada e o novo prazo de seis semanas.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 7. CTA final -->
+    <section class="final" id="contato" data-final>
+      <div class="final-glow" aria-hidden="true" data-final-glow></div>
+      <div class="final-inner">
+        <p class="eyebrow" data-reveal>Próximo passo</p>
+        <h2 class="final-title" data-mask>
+          <span class="ln"><span>Sua próxima conversa</span></span>
+          <span class="ln"><span>já começa com <em>contexto.</em></span></span>
+        </h2>
+        <form class="final-form" action="#" method="post" data-form novalidate>
+          <label for="email">E-mail de trabalho</label>
+          <div class="field">
+            <input id="email" name="email" type="email" autocomplete="email" required placeholder="voce@empresa.com.br" aria-describedby="form-msg" />
+            <button class="btn btn-primary" type="submit">Pedir demonstração <span class="btn-ico" aria-hidden="true">→</span></button>
+          </div>
+          <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
         </form>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <span class="brand">Mila</span>
-    <span>Prospecção com aprovação humana e memória de relacionamento.</span>
+    <a href="#topo" class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 43V21h7l9 12 9-12h7v22h-7V31l-9 12-9-12v12z" fill="currentColor"/></svg><span>Mila</span></a>
+    <p>Prospecção com aprovação humana e memória de relacionamento.</p>
+    <a href="login.html" class="footer-link">Entrar na Mila</a>
   </footer>
 
-  <!-- Bibliotecas locais (gsap 3.12.5 e lenis 1.1.18, do npm), sem dependência de CDN -->
-  <script src="vendor/gsap.min.js"></script>
-  <script src="vendor/ScrollTrigger.min.js"></script>
-  <script src="vendor/lenis.min.js"></script>
-  <script src="app.js"></script>
+  <!-- Bibliotecas locais (GSAP 3.12.5, ScrollTrigger, Lenis 1.1.18): sem CDN -->
+  <script src="vendor/gsap.min.js" defer></script>
+  <script src="vendor/ScrollTrigger.min.js" defer></script>
+  <script src="vendor/lenis.min.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
