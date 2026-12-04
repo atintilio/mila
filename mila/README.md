@@ -13,6 +13,7 @@ mila/
 │   ├── initdb/00-create-databases.sh  # cria os bancos n8n, nod e wa_akg
 │   └── migrations/001_crm_schema.sql  # companies, people, interactions, wa_sessions
 ├── n8n-workflows/mila-flow.json   # ingestão de respostas (Sellbird e WA-AKG)
+├── gateway/                         # gateway Node.js leve (substituto do n8n)
 ├── scripts/deploy-vps.sh            # provisiona a VPS Ubuntu 22.04 e sobe a stack
 ├── sellbird/, wa-akg/, nod/         # o código upstream é clonado aqui pelo deploy (gitignored)
 ```
@@ -49,7 +50,7 @@ mila/
 - `event_id` obrigatório e idempotente: a mesma resposta nunca entra duas vezes no CRM.
 - Nenhum workflow dispara mensagens. Os envios ficam no Outbox do Sellbird/WA-AKG com aprovação humana.
 
-## Fluxo de ingestão (n8n)
+## Fluxo de ingestão (gateway Node.js)
 
 Dois pipelines independentes (`Sellbird` e `WA-AKG`), cada um com:
 
@@ -58,7 +59,15 @@ Dois pipelines independentes (`Sellbird` e `WA-AKG`), cada um com:
 3. **CRM interação**: uma única query que resolve empresa e pessoa, grava em `interactions` com `ON CONFLICT (event_id) DO NOTHING`.
 4. **Loren memória**: `POST {LOREN_API_URL}/api/memory/{account_key}/notes`, com retry (3 tentativas). A nota usa `source_event_id` para deduplicação.
 
-Importe o JSON como workflow **inativo** e configure a credencial Postgres chamada `CRM Postgres`.
+O gateway em `gateway/` mantém os dois endpoints e executa a mesma normalização, idempotência e chamada à Loren sem depender do runtime do n8n. O workflow JSON permanece versionado como referência e fallback.
+
+Para testar o gateway localmente:
+
+```bash
+cd gateway
+npm install
+npm test
+```
 
 ## Pontos a confirmar antes do go-live
 
