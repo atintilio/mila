@@ -112,6 +112,6 @@ O serviço `web` (`auth/`) serve a landing (`web/`), o login (`/login.html`), o 
 - **Primeiro acesso:** sem nenhum usuário, o login oferece "Enviar convite ao master". O link vai para `MASTER_EMAIL` (definido só no `.env`), é de uso único e vale 24 h. Quem abre o link define nome e senha e vira o master.
 - **Papéis:** o master convida super admins e usuários, define papéis e status. O super admin convida e gerencia só contas de usuário. Ninguém exclui o master nem altera papel, status ou e-mail dele; um trigger no banco também impede isso.
 - **Senhas e sessões:** scrypt com sal por usuário; mínimo de 12 caracteres, sem o e-mail e fora da lista de senhas comuns. A sessão fica num cookie `HttpOnly` + `SameSite=Strict` (+ `Secure` com HTTPS) por 12 h, e só o hash do token vai para o banco. Após 5 erros por e-mail e IP, o login bloqueia por 15 min. "Esqueci a senha" gera um link de 30 min e encerra as outras sessões.
-- **E-mail:** configure `SMTP_URL` e `MAIL_FROM`. Sem SMTP, os links aparecem só em `docker compose logs web`.
+- **E-mail:** Microsoft 365 (`MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_GRAPH_USER_ID` = caixa remetente) tem prioridade; senão `SMTP_URL` + `MAIL_FROM`. Sem provedor ou com falha no envio, o link aparece só no log do serviço.
 - **Banco existente:** aplique `crm-infra/migrations/003_auth.sql` (veja o comando acima). Em volume novo, ele roda sozinho.
 - **Testes:** `cd auth && npm test`.

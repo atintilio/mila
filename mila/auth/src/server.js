@@ -62,13 +62,33 @@ const failures = (key) => { const b = buckets.get(key); return b && b.reset > Da
 setInterval(() => { const now = Date.now(); for (const [k, b] of buckets) if (b.reset < now) buckets.delete(k); }, 60_000).unref();
 
 /* ---------------- e-mail ---------------- */
+// Microsoft 365 (Graph, client credentials) — mesmo provedor do Reversa; tem prioridade sobre SMTP.
+async function sendGraph(to, subject, text) {
+  const { MS_TENANT_ID: tenant, MS_CLIENT_ID: id, MS_CLIENT_SECRET: secret, MS_GRAPH_USER_ID: sender } = process.env;
+  const tok = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`, {
+    method: "POST",
+    body: new URLSearchParams({ client_id: id, client_secret: secret, scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials" }),
+  });
+  if (!tok.ok) throw new Error(`graph token ${tok.status}`);
+  const { access_token } = await tok.json();
+  const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sender)}/sendMail`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${access_token}`, "content-type": "application/json" },
+    body: JSON.stringify({ message: { subject, body: { contentType: "Text", content: text }, toRecipients: [{ emailAddress: { address: to } }] }, saveToSentItems: false }),
+  });
+  if (!r.ok) throw new Error(`graph sendMail ${r.status}`);
+}
+const graphReady = () => ["MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "MS_GRAPH_USER_ID"].every((k) => process.env[k]);
+
 async function sendMail(to, subject, text) {
-  if (!mailer) {
-    // Sem SMTP configurado o link só aparece no log do servidor (acesso restrito à VPS).
-    console.warn(`[auth] SMTP_URL ausente; e-mail para ${to} não enviado. Conteúdo:\n${text}`);
-    return;
+  if (graphReady()) {
+    try { return await sendGraph(to, subject, text); }
+    catch (e) { console.error(`[auth] falha no envio pelo Microsoft 365 (${e.message}); conteúdo vai para o log.`); }
+  } else if (mailer) {
+    return mailer.sendMail({ from: process.env.MAIL_FROM || "Mila <no-reply@localhost>", to, subject, text });
   }
-  await mailer.sendMail({ from: process.env.MAIL_FROM || "Mila <no-reply@localhost>", to, subject, text });
+  // Sem provedor (ou com falha) o link só aparece no log do servidor (acesso restrito à VPS).
+  console.warn(`[auth] e-mail para ${to} não enviado. Conteúdo:\n${text}`);
 }
 async function createInvite(db, { purpose, email, role = null, invitedBy = null }) {
   const token = newToken();
